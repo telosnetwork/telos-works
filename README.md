@@ -1,6 +1,11 @@
 # Telos Works
 Telos Works is a Worker Proposal System for the Telos Blockchain Network.
 
+> **Telos Works is being sunset.** A [shutdown multisig](https://msig.app/telos/tfsecuremsig/workssunset/) is pending on Telos Zero mainnet. Please stop making deposits and creating new proposals through the service. The shutdown is designed to keep historical proposals and recorded balances readable on-chain.
+>
+> This repository retains the patched source for reference and independent deployments. The setup and deployment commands below are for your own contract instance.
+
+
 ## Setup
 
 To begin, navigate to the project directory: `telos-works/`

@@ -8,6 +8,7 @@
 #include <eosio/singleton.hpp>
 #include <eosio/asset.hpp>
 #include <decide.hpp>
+#include "security.hpp"
 
 using namespace std;
 using namespace eosio;
@@ -47,6 +48,10 @@ CONTRACT works : public contract {
     //set new config thresholds
     ACTION setthresh(double new_quorum_thresh, double new_yes_thresh, double new_quorum_refund_thresh, double new_yes_refund_thresh);
 
+    //Bound the number of newly retained Works-paid Decide ballots.
+    //Zero pauses new ballot creation; legacy settlement/cleanup remains available.
+    ACTION setballotcap(uint32_t max_retained);
+
     //set new milestone length
     ACTION setmlength(uint32_t new_milestone_length);
 
@@ -63,6 +68,12 @@ CONTRACT works : public contract {
 
     //delete proposal
     ACTION deleteprop(name proposal_name);
+
+    //Finalize legacy failed-final/two-failure proposals without changing payouts.
+    ACTION recoverprop(name proposal_name);
+
+    //Permissionless cleanup; Decide enforces retention and receipt cleanup.
+    ACTION cleanballot(name ballot_name);
 
     //======================== milestone actions ========================
 
@@ -116,6 +127,35 @@ CONTRACT works : public contract {
 
     //returns status name of milestone
     name get_milestone_status(name proposal_name, uint64_t milestone_id);
+
+    //Canonical percentages in basis points. Legacy config serialization is unchanged.
+    TABLE thresholds {
+        uint32_t quorum;
+        uint32_t yes;
+        uint32_t refund_quorum;
+        uint32_t refund_yes;
+        EOSLIB_SERIALIZE(thresholds, (quorum)(yes)(refund_quorum)(refund_yes))
+    };
+    typedef singleton<name("thresholds"), thresholds> thresholds_singleton;
+
+    TABLE ballot_budget {
+        uint32_t max_retained = 0;
+        uint32_t retained = 0;
+        EOSLIB_SERIALIZE(ballot_budget, (max_retained)(retained))
+    };
+    typedef singleton<name("ballotbudget"), ballot_budget> ballot_budget_singleton;
+    TABLE ballot_slot {
+        name ballot_name;
+        uint64_t primary_key() const { return ballot_name.value; }
+        EOSLIB_SERIALIZE(ballot_slot, (ballot_name))
+    };
+    typedef multi_index<name("ballotslots"), ballot_slot> ballot_slots_table;
+
+    void reserve_ballot_slot(name ballot_name, name payer);
+    asset ballot_topup();
+    void validate_text(const string& title, const string& description, const string& content);
+    void validate_ballot_name(name ballot_name);
+    void release_remaining(name proposal_name);
 
     //======================== contract tables ========================
 
@@ -217,32 +257,7 @@ CONTRACT works : public contract {
     };
     typedef multi_index<name("accounts"), account> accounts_table;
 
-    //telos decide treasury
-    // TODO: import from decide
-    struct treasury {
-        asset supply;
-        asset max_supply;
-        name access;
-        name manager;
-        string title;
-        string description;
-        string icon;
-        uint32_t voters;
-        uint32_t delegates;
-        uint32_t committees;
-        uint32_t open_ballots;
-        bool locked;
-        name unlock_acct;
-        name unlock_auth;
-        map<name, bool> settings;
-
-        uint64_t primary_key() const { return supply.symbol.code().raw(); }
-        EOSLIB_SERIALIZE(treasury, 
-            (supply)(max_supply)(access)(manager)
-            (title)(description)(icon)
-            (voters)(delegates)(committees)(open_ballots)
-            (locked)(unlock_acct)(unlock_auth)(settings))
-    };
-    typedef multi_index<name("treasuries"), treasury> treasuries_table;
+    //Use Decide's annotated external type; do not advertise its table as Works-owned.
+    using treasuries_table = decidespace::decide::treasuries_table;
 
 };
